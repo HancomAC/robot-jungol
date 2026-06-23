@@ -11,7 +11,7 @@ requires-python = ">=3.8"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [
-    { name = "Jeongmin Byun" }
+    { name = "Jeongmin Byun", email = "me@seorii.page" }
 ]
 dependencies = [
     "Pillow>=9.0"
