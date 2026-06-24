@@ -2,6 +2,7 @@ import glob
 import os
 import sys
 import tempfile
+import types
 import unittest
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), '..')))
@@ -72,6 +73,57 @@ class JungolRobotTests(unittest.TestCase):
             after_move = list_images()
             self.assertGreater(len(after_move), len(after_trace))
             self.assertTrue(os.path.isfile(os.path.join(tmp, 'images.jsonl')))
+
+    def test_images_emit_to_pyodide_post_message_without_output_dir(self):
+        os.environ.pop('IMG_OUT_DIR', None)
+        image_output._OUT_DIR = None
+        image_output._LOG_PATH = None
+        image_output._SEQ = 0
+        messages = []
+        to_js_calls = []
+        js = types.ModuleType('js')
+        js.Object = types.SimpleNamespace(fromEntries=lambda entries: dict(entries))
+        js.postMessage = messages.append
+        pyodide = types.ModuleType('pyodide')
+        pyodide_ffi = types.ModuleType('pyodide.ffi')
+        pyodide.ffi = pyodide_ffi
+
+        def to_js(value, dict_converter=None):
+            to_js_calls.append((value, dict_converter))
+            return dict(value)
+
+        pyodide_ffi.to_js = to_js
+        previous_js = sys.modules.get('js')
+        previous_pyodide = sys.modules.get('pyodide')
+        previous_pyodide_ffi = sys.modules.get('pyodide.ffi')
+        sys.modules['js'] = js
+        sys.modules['pyodide'] = pyodide
+        sys.modules['pyodide.ffi'] = pyodide_ffi
+        try:
+            drawer = PillowDrawer(capture_frames=False, emit_images=True)
+            world = World(width=2, height=2, drawer=drawer, logger=False)
+            robot = Robot(position=(0, 0), direction='R')
+            world.add_piece(robot)
+            robot.move()
+        finally:
+            if previous_js is None:
+                sys.modules.pop('js', None)
+            else:
+                sys.modules['js'] = previous_js
+            if previous_pyodide is None:
+                sys.modules.pop('pyodide', None)
+            else:
+                sys.modules['pyodide'] = previous_pyodide
+            if previous_pyodide_ffi is None:
+                sys.modules.pop('pyodide.ffi', None)
+            else:
+                sys.modules['pyodide.ffi'] = previous_pyodide_ffi
+
+        self.assertTrue(messages)
+        self.assertTrue(to_js_calls)
+        self.assertEqual(messages[-1]['type'], 'img')
+        self.assertIn('mime', messages[-1]['data'])
+        self.assertIn('b64', messages[-1]['data'])
 
     def test_initial_draw_handles_marker_without_direction(self):
         drawer = PillowDrawer(capture_frames=False, emit_images=False)

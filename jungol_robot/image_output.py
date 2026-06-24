@@ -74,10 +74,29 @@ def _to_webp(raw):
         return None
 
 
+def _post_message(payload):
+    try:
+        from js import Object, postMessage
+    except Exception:
+        return False
+
+    try:
+        message = {"type": "img", "data": payload}
+        try:
+            from pyodide.ffi import to_js
+
+            message = to_js(message, dict_converter=Object.fromEntries)
+        except Exception:
+            pass
+        postMessage(message)
+        return True
+    except Exception:
+        return False
+
+
 def emit_image(raw, mime="image/png"):
     global _SEQ
-    out_dir = _ensure_output()
-    if not out_dir or raw is None:
+    if raw is None:
         return False
 
     if isinstance(raw, str):
@@ -94,6 +113,12 @@ def emit_image(raw, mime="image/png"):
         "b64": base64.b64encode(raw).decode("ascii"),
         "ts": ts
     }
+
+    posted = _post_message(payload)
+    out_dir = _ensure_output()
+    if not out_dir:
+        return posted
+
     try:
         with _LOCK:
             _SEQ += 1
@@ -107,4 +132,4 @@ def emit_image(raw, mime="image/png"):
                 json.dump(payload, fp)
         return True
     except Exception:
-        return False
+        return posted
